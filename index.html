@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Kaos Bayrak Simülasyonu</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; display: flex; justify-content: center; align-items: center; }
+        #ui { position: absolute; top: 10%; color: #ff0055; font-family: 'Arial Black', sans-serif; text-align: center; width: 100%; pointer-events: none; text-shadow: 0 0 10px #ff0055; }
+        #ranking { position: absolute; right: 20px; top: 20px; color: gold; font-family: sans-serif; list-style: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="ui"><h1 id="status">KAOS BAŞLIYOR!</h1></div>
+    <ul id="ranking"></ul>
+
+<script>
+const { Engine, Render, Runner, Bodies, Composite, Body, Events, Vector } = Matter;
+
+const engine = Engine.create();
+engine.gravity.y = 1.5; // Güçlü yerçekimi
+
+const render = Render.create({
+    element: document.body,
+    engine: engine,
+    options: {
+        width: 600,
+        height: 800,
+        wireframes: false,
+        background: '#000'
+    }
+});
+
+Render.run(render);
+Runner.run(Runner.create(), engine);
+
+const centerX = 300;
+const centerY = 400;
+const cageRadius = 220;
+let winners = [];
+
+// --- HALKA (EKSTRA SERT VE SEKEN DUVARLAR) ---
+const segments = 45;
+const gapCount = 5; 
+const cageParts = [];
+
+for (let i = 0; i < segments; i++) {
+    if (i < gapCount) continue; 
+    const angle = (i / segments) * Math.PI * 2;
+    const x = centerX + Math.cos(angle) * cageRadius;
+    const y = centerY + Math.sin(angle) * cageRadius;
+
+    const part = Bodies.rectangle(x, y, 50, 30, {
+        isStatic: true,
+        angle: angle + Math.PI / 2,
+        restitution: 1.5, // 1.0 ÜZERİ: Çarpan nesne hız kazanır!
+        friction: 0,
+        render: { fillStyle: '#ffffff' }
+    });
+    cageParts.push(part);
+}
+Composite.add(world, cageParts);
+
+// --- KAOS BAYRAKLARI ---
+const countries = [
+    {n:'Türkiye', c:'tr'}, {n:'Almanya', c:'de'}, {n:'Brezilya', c:'br'},
+    {n:'Fransa', c:'fr'}, {n:'Japonya', c:'jp'}, {n:'İngiltere', c:'gb'},
+    {n:'ABD', c:'us'}, {n:'İtalya', c:'it'}, {n:'Kore', c:'kr'},
+    {n:'Meksika', c:'mx'}, {n:'Kanada', c:'ca'}, {n:'Arjantin', c:'ar'}
+];
+
+countries.forEach((country, i) => {
+    const flag = Bodies.circle(centerX + (Math.random()*20), centerY + (Math.random()*20), 18, {
+        restitution: 1.3, // Bayraklar arası çarpışma fırlatıcı etkisi yapar
+        friction: 0,
+        frictionAir: 0.001,
+        density: 1,
+        label: country.n,
+        render: {
+            sprite: {
+                texture: `https://flagcdn.com/w80/${country.c}.png`,
+                xScale: 0.6, yScale: 0.6
+            }
+        }
+    });
+    // İlk mermi etkisi
+    Body.setVelocity(flag, { x: (Math.random()-0.5)*30, y: (Math.random()-0.5)*30 });
+    Composite.add(world, flag);
+});
+
+// --- FİZİK GÜNCELLEME DÖNGÜSÜ ---
+Events.on(engine, 'beforeUpdate', () => {
+    const rotationSpeed = 0.04; // Halka daha hızlı dönüyor
+    
+    cageParts.forEach(part => {
+        const currentAngle = Math.atan2(part.position.y - centerY, part.position.x - centerX);
+        const nextAngle = currentAngle + rotationSpeed;
+        const nextX = centerX + Math.cos(nextAngle) * cageRadius;
+        const nextY = centerY + Math.sin(nextAngle) * cageRadius;
+        Body.setPosition(part, { x: nextX, y: nextY });
+        Body.setAngle(part, nextAngle + Math.PI / 2);
+    });
+
+    Composite.allBodies(world).forEach(body => {
+        if (!body.isStatic) {
+            // SÜREKLİ KAOS KUVVETİ: Bayraklar asla durmasın
+            Body.applyForce(body, body.position, { 
+                x: (Math.random() - 0.5) * 0.02, 
+                y: (Math.random() - 0.5) * 0.02 
+            });
+
+            // Çıkış Kontrolü
+            const dist = Vector.magnitude(Vector.sub(body.position, {x: centerX, y: centerY}));
+            if (dist > cageRadius + 50 && !winners.includes(body.label)) {
+                winners.push(body.label);
+                updateRanking();
+                // Dışarı çıkanı uzaklaştır ki listede tekrar etmesin
+                Body.setPosition(body, {x: -1000, y: -1000});
+            }
+        }
+    });
+});
+
+function updateRanking() {
+    const list = document.getElementById('ranking');
+    list.innerHTML = winners.map((name, i) => `<li>${i+1}. ${name}</li>`).join('');
+    document.getElementById('status').innerText = winners[winners.length-1] + " ÇIKTI!";
+}
+</script>
+</body>
+</html>
+
